@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from filmsubs import draft, llm, media, srt
+from filmsubs import cli, draft, guide, llm, media, srt
 from filmsubs.align import Acoustic, norm
 from filmsubs.project import Cue, Project, clock, format_script, parse_script
 
@@ -30,7 +30,7 @@ def test_script_round_trip():
     assert again[1].end == 70.0 and clock(119.97) == "2:00.0"
 
 
-@pytest.mark.parametrize("bad", ["1:00|a|b|c", "x|a|b", "1:00|a|b\n0:30|c|d"])
+@pytest.mark.parametrize("bad", ["1:00|a|b|c|d", "x|a|b", "1:00|a|b\n0:30|c|d"])
 def test_script_errors(bad):
     with pytest.raises(SystemExit):
         parse_script(bad)
@@ -106,6 +106,7 @@ def test_ctc_scoring_and_alignment():
 def test_answer_parsing_ignores_chatter():
     got = llm.lines_of("Sure!\n1|Hola | tú\n 2 |Adiós\n9|no\n3|\n", {1, 2, 3})
     assert got == {1: "Hola / tú", 2: "Adiós"}
+    assert llm.lines_of("1|~*Dime*", {1}) == {1: "~Dime"}
 
 
 def test_translate_with_a_stub_engine(p):
@@ -154,3 +155,93 @@ def test_question_may_span_two_cues(p):
                                     "0:06.0-0:08.0|What?|Qué?\n")
     srt.build(p)
     assert len(srt.check(p)) == 1
+
+
+GUIDE = """1
+00:00:01,000 --> 00:00:03,000
+-Good morning.
+-Hello.
+
+2
+00:00:05,000 --> 00:00:07,000
+<i>Where are you
+going?</i>
+
+3
+00:00:20,000 --> 00:00:22,000
+[door slams]
+"""
+
+
+def test_guide_parsing():
+    c = guide.parse(GUIDE)
+    assert [(x.t, x.end, x.ref) for x in c] == [(1, 3, "Good morning. // Hello."), (5, 7, "Where are you going?")]
+    assert guide.clean("♪ La la ♪") == "~La la" and guide.clean("- Hi there") == "Hi there"
+    assert parse_script(format_script(c)) == c
+
+
+def test_guided_draft_and_translation(p):
+    p.source, said = "cs", seq("dobré ráno", 1.2) + seq("kam jdeš", 5.2) + seq("to vynechali úplně", 12)
+    p.path("A0.json").write_text(json.dumps(said + seq("vymyšleno nad hudbou", 40)))
+    p.path("B0.json").write_text(json.dumps(said))
+    (p.dir / "film.srt").write_text(GUIDE)
+    p.media, p.guide = str(p.dir / "film.mkv"), str(p.dir / "film.srt")
+    draft.draft(p)
+    c = parse_script(p.path("script.txt").read_text())
+    assert [x.src for x in c] == ["dobré ráno", "kam jdeš", "To vynechali úplně"]  # the invention is gone
+    assert c[1].ref == "Where are you going?" and c[2].ref == ""
+    p.path("glossary.md").write_text("none\n")
+    p.engine = "echo '0|Buenos días. // Hola.'; echo '1|¿Adónde vas?'; echo '2|-'"
+    llm.translate(p)
+    assert [x.dst for x in parse_script(p.path("script.txt").read_text())] == ["Buenos días. // Hola.", "¿Adónde vas?"]
+    assert not srt.build(p) and not srt.check(p)
+
+
+def test_a_subtitled_line_is_never_dropped(p):
+    p.path("script.txt").write_text("0:01.0-0:03.0|x||Hello.\n0:04.0-0:05.0|y|Ya.|Yes.\n")
+    p.path("glossary.md").write_text("none\n")
+    p.engine = "echo '0|-'"
+    llm.translate(p)
+    assert len(srt.build(p)) == 1
+
+
+@pytest.mark.parametrize("scale,shift", [(1.0, 0.0), (1.0, 12.0), (25 / 23.976, -4.0)])
+def test_sync(scale, shift):
+    t = np.cumsum(np.random.default_rng(3).uniform(2, 12, 500))
+    cues = [Cue(a, a + 1.5, "") for a in t]
+    ws = [[a * scale + shift, a * scale + shift + 1, " x", 1] for a in t if a * scale + shift > 0]
+    k, s = guide.sync(cues, ws, ws[-1][1] + 10)
+    assert k == pytest.approx(scale) and s == pytest.approx(shift, abs=0.5)
+
+
+def test_delivery_never_overwrites_other_files(p, tmp_path):
+    p.media, out = str(tmp_path / "film.mkv"), tmp_path / "film.es.srt"
+    p.path("es.srt").write_text("one")
+    cli.deliver(p)
+    p.path("es.srt").write_text("two")
+    cli.deliver(p)
+    assert out.read_text() == "two"
+    out.write_text("edited by hand")
+    cli.deliver(p)
+    assert out.read_text() == "edited by hand"
+
+
+def test_small_lag_that_drifts_is_found():
+    t = np.arange(100) * 6.0
+    late = guide.lag([Cue(a + 0.2 + a / 2000, a + 2, "") for a in t], [[a, a + 1, " x", 1] for a in t])
+    assert late[0] == pytest.approx(0.2, abs=0.08) and late[-1] == pytest.approx(0.5, abs=0.08)
+
+
+def test_question_that_ends_with_another_speaker(p):
+    p.path("script.txt").write_text("0:01.0-0:03.0|a|Mamá, ¿sabías que\n0:03.0-0:06.0|b|un hombre voló? // Bien, bien.\n"
+                                    "0:07.0-0:09.0||Total HelpArt Film Company|Total HelpArt Film Company\n")
+    srt.build(p)
+    assert not srt.check(p)
+
+
+def test_review_cannot_break_a_line_that_fits(p):
+    p.path("script.txt").write_text("0:01.0-0:05.0|x|Uno. // Dos.\n")
+    p.path("glossary.md").write_text("none\n")
+    p.engine = "echo '0|Uno. // Dos. // Y tres.'"
+    llm.review(p)
+    assert parse_script(p.path("script.txt").read_text())[0].dst == "Uno. // Dos."

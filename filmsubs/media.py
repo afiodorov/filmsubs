@@ -33,7 +33,7 @@ def pick_audio(info: dict, source: str) -> dict:
     def rank(s):
         title = s.get("tags", {}).get("title", "").lower()
         return ("comment" in title or "descri" in title,
-                lang_of(s) not in [source, *ISO3.get(source, "").split()],
+                source != "auto" and lang_of(s) not in [source, *ISO3.get(source, "").split()],
                 s["index"])
 
     return min(tracks, key=rank)
@@ -115,5 +115,8 @@ def mux(p, srt: Path, out: Path):
     k = sum(s["codec_type"] == "subtitle" for s in probe(p.media)["streams"])
     lang = ISO3.get(p.target_code, "und").split()[0]
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-n", "-i", p.media, "-i", str(srt), "-map", "0", "-map",
-                    "1", "-c", "copy", f"-c:s:{k}", "srt", f"-metadata:s:s:{k}", f"language={lang}", str(out)],
+                    "1", "-c", "copy", f"-c:s:{k}", "srt", f"-metadata:s:s:{k}", f"language={lang}",
+                    f"-metadata:s:s:{k}", f"title={p.target}",
+                    f"-metadata:s:{p.audio_stream}", f"language={ISO3.get(p.source, p.source).split()[0]}",
+                    "-disposition:s", "0", f"-disposition:s:{k}", "default", str(out)],
                    check=True)

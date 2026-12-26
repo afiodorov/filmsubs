@@ -132,9 +132,9 @@ def build(p) -> list[tuple[int, int, str]]:
     cues = read_script(p)
     spans = align_cues(p, cues)
     done = any(c.dst for c in cues)
-    texts = [(c.dst or c.src) if done else c.src for c in cues]
+    texts = [(c.dst or c.src or c.ref) if done else c.src or c.ref for c in cues]
     times = timing([(a, b) for a, b, _ in spans], texts, p)
-    write(p.path(f"{p.source}.srt"), [Out(a, b, loose(c.src, p.max_line)) for (a, b), c in zip(times, cues)])
+    write(p.path(f"{p.source}.srt"), [Out(a, b, loose(c.src or c.ref, p.max_line)) for (a, b), c in zip(times, cues)])
     issues = []
     if not done:
         return issues
@@ -147,15 +147,20 @@ def build(p) -> list[tuple[int, int, str]]:
             issues.append((i, room, f"does not fit two lines of {p.max_line}"))
         elif chars(c.dst) > (b - a) * p.cps + 0.5:
             issues.append((i, room, f"{chars(c.dst)} characters, {room} readable in {b - a:.1f}s"))
-        out.append(Out(a, b, loose(c.dst or c.src, p.max_line)))
+        out.append(Out(a, b, loose(c.dst or c.src or c.ref, p.max_line)))
     write(p.path(f"{p.target_code}.srt"), out)
     return issues
+
+
+def names(t: str) -> bool:
+    """A credit such as a company's name reads the same in every language."""
+    return all(w[:1].isupper() for w in t.split())
 
 
 def check(p) -> list[str]:
     """Independent of build: reads the finished file back."""
     f = p.path(f"{p.target_code}.srt")
-    cues, script, bad = read(f), read_script(p), []
+    cues, script, bad, asked = read(f), read_script(p), [], False
     for i, c in enumerate(cues):
         t, d, e = plain(" ".join(c.lines)), c.end - c.start, []
         if c.end > p.duration + 0.01:
@@ -170,13 +175,15 @@ def check(p) -> list[str]:
             e.append(f"{sum(len(plain(x)) for x in c.lines) / d:.1f} characters/s")
         if d < p.min_dur * 0.9:
             e.append(f"only {d:.2f}s")
-        if len(norm(t)) > 3 and i < len(script) and norm(t) == norm(script[i].src):
+        if len(norm(t)) > 3 and i < len(script) and norm(t) in (norm(script[i].src), norm(script[i].ref)) and not names(t):
             e.append("same as the source")
         joined = " ".join(c.lines)
         if joined.count("<i>") != joined.count("</i>"):
             e.append("unbalanced italics")
         # a sentence may run over two cues: then only one half carries each sign
         whole = not t[:1].islower() and not t.startswith("...") and t.rstrip("\"»)")[-1:] in ".?!" and t[-3:] != "..."
+        whole = whole and not asked
+        asked = t.count("¿") > t.count("?")  # the next cue ends the question
         if p.target_code == "es" and whole and (t.count("¿") != t.count("?") or t.count("¡") != t.count("!")):
             e.append("¿? or ¡! not paired")
         if e:

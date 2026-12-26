@@ -187,7 +187,10 @@ def draft(p):
     ws, doubts = merge(A, B, P, ac)
     if ac:
         ws = retime([list(w) for w in ws if norm(w[2])], ac)
-    cues = to_cues(ws, timed=ac is None)
+    from . import guide
+
+    old = guide.load(p)
+    cues = guide.cues_from(p, old, ws) if old else to_cues(ws, timed=ac is None)
     write_script(p, cues)
     p.path("doubts.txt").write_text(
         "# Places where the recognisers disagree and the sound does not settle it.\n"
