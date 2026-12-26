@@ -1,0 +1,30 @@
+[project]
+name = "filmsubs"
+version = "0.1.0"
+description = "Film in, translated .srt out: local multi-model transcription, forced alignment, LLM translation, scripted checks"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "faster-whisper>=1.2",
+  "onnx-asr[cpu,hub]>=0.11",
+  "numpy>=2",
+  "soundfile>=0.12",
+]
+
+[project.scripts]
+filmsubs = "filmsubs.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "E731", "B905", "B023"]

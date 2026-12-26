@@ -1,0 +1,13 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+dist/
+# never commit media, transcripts or subtitles
+*.subs/
+*.wav
+*.npy
+*.srt
+*.mkv
+*.mp4
+*.m4a
