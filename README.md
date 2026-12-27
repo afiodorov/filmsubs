@@ -25,6 +25,29 @@ made for another frame rate, are shifted to match the voices.
 `--subs FILE` names the guide, and `--subs none` ignores existing subtitles. Picture subtitles (Blu-ray, DVD) cannot
 be read.
 
+## Only fixing the timing
+
+If you already have finished subtitles that are out of step, this moves them and changes nothing else:
+
+```bash
+filmsubs align film.mkv subtitles.srt --mux
+```
+
+It finds the shift, and the scale if they were made for another frame rate, from the film's own text subtitles, or from
+where people speak if there are none. It writes `film.es.srt` (`--code` for another language) and, with `--mux`,
+`film.es.mkv`. No tokens, no transcription, about a minute. Subtitles for a different cut need more than one shift; it
+warns about those.
+
+To judge finished subtitles before keeping them, print what is said next to what they say:
+
+```bash
+filmsubs compare film.mkv film.es.srt                      # 8 windows of 28 s, spread over the film
+filmsubs compare film.mkv film.es.srt --at 12:34 63:10     # or where you choose
+```
+
+This runs Whisper on those windows only and costs no tokens. The language is detected for each window, so films that
+switch languages work. The first argument can also be just the audio track, which is quicker to copy to a faster machine.
+
 ## What it does
 
 | Step | Result | Tokens |

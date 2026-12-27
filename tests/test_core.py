@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from filmsubs import cli, draft, guide, llm, media, srt
+from filmsubs import cli, compare, draft, guide, llm, media, retime, srt
 from filmsubs.align import Acoustic, norm
 from filmsubs.project import Cue, Project, clock, format_script, parse_script
 
@@ -245,3 +245,30 @@ def test_review_cannot_break_a_line_that_fits(p):
     p.engine = "echo '0|Uno. // Dos. // Y tres.'"
     llm.review(p)
     assert parse_script(p.path("script.txt").read_text())[0].dst == "Uno. // Dos."
+
+
+@pytest.mark.parametrize("scale,shift", [(1.0, -5.78), (25 / 23.976, 3.3)])
+def test_retime_finds_the_offset(scale, shift):
+    t = 10 + np.cumsum(np.random.default_rng(3).uniform(2, 12, 500))
+    cues = [Cue(a, a + 1.5, "") for a in t]
+    ref = [[a * scale + shift, (a + 1.5) * scale + shift, "", 1] for a in t]
+    k, s, left = retime.fit(cues, ref, ref[-1][1] + 10)
+    assert k == pytest.approx(scale) and s == pytest.approx(shift, abs=0.05) and max(map(abs, left)) < 0.1
+
+
+def test_retime_changes_only_the_stamps():
+    raw = "1\n00:00:10,000 --> 00:00:12,500\n<i>¿Qué?</i>\n- No [ríe]\n"
+    assert retime.move(raw, 1.0, -5.78) == raw.replace("10,000", "04,220").replace("12,500", "06,720")
+    assert retime.decode("¿Qué?".encode("cp1252")) == "¿Qué?"
+
+
+def test_compare_windows_cover_the_film_and_prefer_dialogue():
+    cues = [Cue(t, t + 1, "", ref="x") for t in [10, 100, 102, 104, 300, 500, 502, 900, 1000, 1002, 1004]]
+    at = compare.windows(cues, 2)
+    assert at == [99, 999]
+    assert compare.windows([], 3) == [] and compare.windows(cues[:1], 3) == [9]
+
+
+def test_compare_rows_are_in_order_of_time():
+    cues = [Cue(9, 10, "", ref="antes"), Cue(12, 13, "", ref="Hola.\nAdiós."), Cue(50, 51, "", ref="luego")]
+    assert compare.rows(10, [(11.6, "Hello. Bye.")], cues) == ["0:11.6 heard  Hello. Bye.", "0:12.0   sub  Hola. / Adiós."]

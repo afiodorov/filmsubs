@@ -84,6 +84,47 @@ def deliver(p):
     print(f"delivered: {out}")
 
 
+def cmd_align(a):
+    from . import retime
+
+    film, subs = Path(a.media).resolve(), Path(a.subtitles).resolve()
+    for f in (film, subs):
+        if not f.exists():
+            raise SystemExit(f"no such file: {f}")
+    out = Path(a.output).resolve() if a.output else film.with_suffix(f".{a.code}.srt")
+    mkv = film.with_suffix(f".{a.code}.mkv")
+    for f in (out, *([mkv] if a.mux else [])):
+        if f.exists():
+            raise SystemExit(f"{f} already exists; not overwriting it")
+    info = media.probe(film)
+    tr = media.pick_audio(info, a.source)
+    out.write_text(retime.align(film, subs, info, tr["index"]), encoding="utf-8")
+    print(out)
+    if a.mux:
+        p = Project(out.parent, str(film), media.lang_of(tr), a.title or subs.stem, a.code,
+                    float(info["format"]["duration"]), tr["index"])
+        media.mux(p, out, mkv)
+        print(mkv)
+
+
+def cmd_compare(a):
+    from . import compare
+    from .guide import parse
+    from .project import seconds
+    from .retime import decode
+
+    film, subs = Path(a.media).resolve(), Path(a.subtitles).resolve()
+    for f in (film, subs):
+        if not f.exists():
+            raise SystemExit(f"no such file: {f}")
+    cues = parse(decode(subs.read_bytes()))
+    if not cues:
+        raise SystemExit(f"no subtitles found in {subs}")
+    tr = media.pick_audio(media.probe(film), a.source)
+    at = [seconds(t) for t in a.at] if a.at else compare.windows(cues, a.count)
+    compare.compare(film, tr["index"], cues, at, a.source, a.model, max(1, (os.cpu_count() or 2) - 1))
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and Path(argv[0]).is_file():  # `filmsubs film.mkv` is short for `filmsubs run film.mkv`
@@ -122,7 +163,28 @@ def main(argv=None):
             s.add_argument("reading", nargs="+")
         if name == "mux":
             s.add_argument("output")
+    s = sub.add_parser("align", help="retime finished subtitles to a film; nothing is transcribed or translated")
+    s.add_argument("media")
+    s.add_argument("subtitles", help=".srt file, left untouched")
+    s.add_argument("-o", "--output", help="default: <film>.<code>.srt next to the film")
+    s.add_argument("--code", default="es", help="ISO code of the subtitles, for file names and track tags")
+    s.add_argument("--source", default="auto", help="audio language to listen to, if the film has several")
+    s.add_argument("--mux", action="store_true", help="also write film.<code>.mkv with the subtitles inside")
+    s.add_argument("--title", help="name of the muxed track (default: name of the subtitle file)")
+    s = sub.add_parser("compare", help="print speech next to subtitles for a few windows, to judge finished subtitles")
+    s.add_argument("media", help="the film, or only its audio track")
+    s.add_argument("subtitles", help=".srt file")
+    s.add_argument("--at", nargs="+", metavar="TIME", help="window starts, such as 12:34 (default: spread over the film)")
+    s.add_argument("--count", type=int, default=8, help="number of windows, if --at is not given")
+    s.add_argument("--source", default="auto", help="spoken language (default: detected for each window)")
+    s.add_argument("--model", default="large-v3", help="Whisper model")
     a = ap.parse_args(argv)
+    if a.cmd == "compare":
+        cmd_compare(a)
+        return
+    if a.cmd == "align":
+        cmd_align(a)
+        return
     if a.cmd == "init":
         cmd_init(a)
         return
