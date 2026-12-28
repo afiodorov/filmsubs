@@ -5,7 +5,7 @@ what costs tokens.
 
 1. `ffprobe` the film first. Text subtitles in any language, inside the film or next to it, are picked up as a guide
    and improve the result a lot. If there are none, ask the user whether they have some.
-2. `filmsubs FILM` (Castilian Spanish by default, see `--help`), in the background. Transcription takes roughly
+2. `filmsubs FILM` (Latin American Spanish by default, see `--help`), in the background. Transcription takes roughly
    40 minutes per 100 minutes of film on a CPU. It resumes, so after a failure run it again.
 3. Read `FILM.subs/doubts.txt` (names and slang are the usual suspects), `glossary.md`, and the output of
    `filmsubs check`. For a doubtful line, compare readings with `filmsubs score` (English only). A strange line that the sound

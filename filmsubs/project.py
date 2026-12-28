@@ -12,7 +12,7 @@ class Project:
     dir: Path
     media: str
     source: str  # ISO 639-1 code of the spoken language
-    target: str  # free text for the translator, e.g. "Castilian Spanish"
+    target: str  # free text for the translator, e.g. "Latin American Spanish"
     target_code: str
     duration: float
     audio_stream: int = 0

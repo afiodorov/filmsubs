@@ -139,7 +139,7 @@ def main(argv=None):
         s.add_argument("--source", default="auto", help="spoken language, ISO code (default: detected)")
         s.add_argument("--subs", default="auto", help="existing subtitles to use as a guide, in any language: a file, "
                        "auto (a track of the film, or a file next to it) or none")
-        s.add_argument("--target", default="Castilian Spanish", help='as told to the translator')
+        s.add_argument("--target", default="Latin American Spanish", help='as told to the translator')
         s.add_argument("--target-code", default="es", help="ISO code for file names and track tags")
         s.add_argument("--audio-stream", type=int, help="ffprobe stream index, if the automatic choice is wrong")
         s.add_argument("--dir", help="project folder (default: next to the film, <film>.subs)")

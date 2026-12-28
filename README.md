@@ -7,7 +7,7 @@ filmsubs film.mkv
 ```
 
 That writes `film.es.srt` next to the film, where players find it by themselves. The spoken language is detected and
-the target defaults to Castilian Spanish; for another, add `--target "Brazilian Portuguese" --target-code pt`. With
+the target defaults to Latin American Spanish; for another, add `--target "Brazilian Portuguese" --target-code pt`. With
 `--mux` you also get `film.es.mkv`, a copy with the subtitles inside, switched on by default.
 
 Speech recognition, timing and checking run on your own machine and cost no tokens. A language model is used only
