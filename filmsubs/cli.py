@@ -178,7 +178,16 @@ def main(argv=None):
     s.add_argument("--count", type=int, default=8, help="number of windows, if --at is not given")
     s.add_argument("--source", default="auto", help="spoken language (default: detected for each window)")
     s.add_argument("--model", default="large-v3", help="Whisper model")
+    s = sub.add_parser("stored", help="find subtitles stored so late in a film file that players skip them")
+    s.add_argument("media")
     a = ap.parse_args(argv)
+    if a.cmd == "stored":
+        late = media.stored_late(a.media)
+        for k, x in late.items():
+            print(f"track {k}: {len(x)} cues, {sum(d > 1 for d in x)} stored late, worst {max(x):.1f} s")
+        if not late:
+            print("no subtitle tracks")
+        sys.exit(1 if any(d > 1 for x in late.values() for d in x) else 0)
     if a.cmd == "compare":
         cmd_compare(a)
         return

@@ -109,6 +109,23 @@ def split_points(wav, parts: int) -> list[float]:
     return [*cuts, len(x) / SR]
 
 
+def stored_late(film) -> dict[int, list[float]]:
+    """Per subtitle track, how many seconds of picture past its moment each cue is stored. Players read a file in
+    order: a cue stored more than about a second late is never shown, though its time stamp is right."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "packet=stream_index,codec_type,pts_time,pos", "-of",
+                        "json", str(film)], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"ffprobe cannot read {film}: {r.stderr.strip()}")
+    shown, late = 0.0, {}
+    packets = [k for k in json.loads(r.stdout)["packets"] if "pos" in k and "pts_time" in k]
+    for k in sorted(packets, key=lambda k: int(k["pos"])):
+        if k["codec_type"] == "video":
+            shown = max(shown, float(k["pts_time"]))
+        elif k["codec_type"] == "subtitle":
+            late.setdefault(k["stream_index"], []).append(shown - float(k["pts_time"]))
+    return dict(sorted(late.items()))
+
+
 def mux(p, srt: Path, out: Path):
     if out.exists():
         raise SystemExit(f"{out} already exists; not overwriting it")
@@ -118,5 +135,8 @@ def mux(p, srt: Path, out: Path):
                     "1", "-c", "copy", f"-c:s:{k}", "srt", f"-metadata:s:s:{k}", f"language={lang}",
                     f"-metadata:s:s:{k}", f"title={p.target}",
                     f"-metadata:s:{p.audio_stream}", f"language={ISO3.get(p.source, p.source).split()[0]}",
-                    "-disposition:s", "0", f"-disposition:s:{k}", "default", str(out)],
+                    "-disposition:s", "0", f"-disposition:s:{k}", "default",
+                    # by default ffmpeg stops waiting for sparse subtitles after 10 s and stores them minutes late in
+                    # the file, where players read them too late to show them
+                    "-max_interleave_delta", "0", str(out)],
                    check=True)

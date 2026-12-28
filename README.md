@@ -48,6 +48,16 @@ filmsubs compare film.mkv film.es.srt --at 12:34 63:10     # or where you choose
 This runs Whisper on those windows only and costs no tokens. The language is detected for each window, so films that
 switch languages work. The first argument can also be just the audio track, which is quicker to copy to a faster machine.
 
+## Subtitles that are in the file but do not show
+
+```bash
+filmsubs stored film.mkv
+```
+
+Players read a film in order, so subtitles stored long after their picture are skipped, though their number and times
+look right. This counts them per track. Plain `ffmpeg` can cause it when it adds subtitles to a film with sparse tracks:
+pass `-max_interleave_delta 0`, as `--mux` does.
+
 ## What it does
 
 | Step | Result | Tokens |

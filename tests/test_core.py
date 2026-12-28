@@ -272,3 +272,17 @@ def test_compare_windows_cover_the_film_and_prefer_dialogue():
 def test_compare_rows_are_in_order_of_time():
     cues = [Cue(9, 10, "", ref="antes"), Cue(12, 13, "", ref="Hola.\nAdiós."), Cue(50, 51, "", ref="luego")]
     assert compare.rows(10, [(11.6, "Hello. Bye.")], cues) == ["0:11.6 heard  Hello. Bye.", "0:12.0   sub  Hola. / Adiós."]
+
+
+def test_muxed_subtitles_are_stored_next_to_their_picture(p, tmp_path):
+    def subs(name, at):
+        srt.write(tmp_path / name, [srt.Out(t, t + 1, ["x"]) for t in at])
+        return str(tmp_path / name)
+
+    film, out = tmp_path / "in.mkv", tmp_path / "out.mkv"
+    media._ffmpeg("-f", "lavfi", "-i", "testsrc=s=64x64:r=5:d=300", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+                  "-i", subs("sparse.srt", [1, 280]), "-map", 0, "-map", 1, "-map", 2, "-t", 300, "-c:v", "mpeg4", film)
+    p.media, p.audio_stream = str(film), 1
+    media.mux(p, tmp_path / subs("new.srt", [1, 60, *range(100, 290, 3)]), out)
+    late = media.stored_late(out)[3]
+    assert len(late) == 66 and max(late) < 1
